@@ -10,3 +10,4 @@ models
 editor_preferences.json
 .env
 *.log
+user_profiles
