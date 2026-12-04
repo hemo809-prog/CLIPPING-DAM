@@ -26,7 +26,7 @@ def download(url, folder):
     temporary_cookie = None
     cookie_text = os.environ.get('CLIP_YOUTUBE_COOKIES', '')
     if not cookie_path and cookie_text.strip():
-        handle = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='\\n',
+        handle = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
                                              prefix='clip-youtube-', suffix='.cookies',
                                              delete=False)
         try:
