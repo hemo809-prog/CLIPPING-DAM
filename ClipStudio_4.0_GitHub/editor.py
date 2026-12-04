@@ -4,26 +4,27 @@ from pathlib import Path
 import viral
 from subtitle_review import review
 ROOT=Path(__file__).resolve().parent
-PROFILE=ROOT/'editor_preferences.json'
+PROFILE=Path(os.environ.get('CLIP_PROFILE_FILE', str(ROOT/'editor_preferences.json')))
 
 def read(path,default):
     try:return json.loads(path.read_text(encoding='utf-8'))
     except (OSError,ValueError):return default
 
-def profile():return read(PROFILE,{})
+def profile(path=None):return read(Path(path) if path else PROFILE,{})
 
 def features(text,length):
     return {'topics':list(dict.fromkeys(viral.keywords(text)))[:40],'groups':[k for k,v in viral.signals(text).items() if v], 'duration':round(length,1)}
 
-def learn(key,text,length,vote):
+def learn(key,text,length,vote,profile_path=None):
     from engine import atomic_json
-    p=profile()
+    target=Path(profile_path) if profile_path else PROFILE
+    p=profile(target)
     if vote==0:p.pop(key,None)
     else:p[key]={**features(text,length),'vote':vote}
-    atomic_json(PROFILE,p)
+    atomic_json(target,p)
 
-def summary():
-    p=profile();pos=[x for x in p.values() if x['vote']>0];neg=[x for x in p.values() if x['vote']<0]
+def summary(profile_path=None):
+    p=profile(profile_path);pos=[x for x in p.values() if x['vote']>0];neg=[x for x in p.values() if x['vote']<0]
     groups=collections.Counter(k for x in pos for k in x['groups']); topics=collections.Counter(k for x in pos for k in x['topics'])
     return {'positive':len(pos),'negative':len(neg),'groups':[k for k,_ in groups.most_common(3)],'topics':[k for k,_ in topics.most_common(6)],'duration':round(sum(x['duration'] for x in pos)/len(pos)) if pos else None}
 
