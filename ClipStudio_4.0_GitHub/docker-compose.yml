@@ -15,6 +15,9 @@ services:
       - clipping_jobs:/app/jobs
       - clipping_auth:/app/auth_data
       - clipping_profiles:/app/user_profiles
+    ports:
+      # Acceso solo desde localhost del servidor; usa un túnel SSH para configurar la primera cuenta.
+      - "127.0.0.1:8765:8765"
     expose:
       - "8765"
     networks:
