@@ -46,7 +46,15 @@ en CPU. La compatibilidad ARM debe probarse antes de elegir una VM ARM.
    docker compose logs -f app
    ```
 
-4. Abre un túnel SSH desde tu ordenador para acceder de forma privada al servidor:\n\n   ```bash\n   ssh -L 8765:127.0.0.1:8765 usuario@IP_DEL_SERVIDOR\n   ```\n\n5. En tu navegador abre `http://127.0.0.1:8765` y crea la primera cuenta. Mantén el túnel SSH abierto. Después configura el código de invitación en `.env` y reinicia el servicio. Comparte ese código solo con los miembros.\n\nEl puerto publicado está ligado a `127.0.0.1`; no es accesible directamente desde Internet. No publiques el puerto ni crees un túnel público en esta fase.
+4. Abre un túnel SSH desde tu ordenador para acceder de forma privada al servidor:
+
+   ```bash
+   ssh -L 8765:127.0.0.1:8765 usuario@IP_DEL_SERVIDOR
+   ```
+
+5. En tu navegador abre `http://127.0.0.1:8765` y crea la primera cuenta. Mantén el túnel SSH abierto. Después configura el código de invitación en `.env` y reinicia el servicio. Comparte ese código solo con los miembros.
+
+El puerto publicado está ligado a `127.0.0.1`; no es accesible directamente desde Internet. No publiques el puerto ni crees un túnel público en esta fase.
 
 El volumen Docker `clipping_jobs` conserva los proyectos aunque se recree el
 contenedor. Haz copias de seguridad periódicas de ese volumen.
