@@ -169,7 +169,7 @@ def login(username, password):
                     (username,),
                 ).fetchone()
             if not record:
-                _password_hash(str(password or ""), b"\\0" * SALT_BYTES)
+                _password_hash(str(password or ""), bytes(SALT_BYTES))
                 return None
             try:
                 _, digest = _password_hash(str(password or ""), bytes.fromhex(record[2]))
@@ -181,7 +181,7 @@ def login(username, password):
 
         record = _read_users().get(username)
         if not record:
-            _password_hash(str(password or ""), b"\\0" * SALT_BYTES)
+            _password_hash(str(password or ""), bytes(SALT_BYTES))
             return None
         try:
             _, digest = _password_hash(str(password or ""), bytes.fromhex(record["salt"]))
