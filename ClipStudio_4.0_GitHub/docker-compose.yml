@@ -1,0 +1,50 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: clipping-dam-app
+    restart: unless-stopped
+    environment:
+      CLIP_HOST: 0.0.0.0
+      CLIP_PORT: 8765
+      CLIP_NO_BROWSER: "1"
+    volumes:
+      - clipping_jobs:/app/jobs
+    expose:
+      - "8765"
+    networks:
+      - clipping-internal
+    # No publicar el puerto de la aplicación directamente a Internet.
+    # El acceso externo se habilitará cuando esté terminada la autenticación
+    # individual y el aislamiento de proyectos.
+
+  caddy:
+    image: caddy:2
+    container_name: clipping-dam-proxy
+    restart: unless-stopped
+    profiles: ["https-preview"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      # Por seguridad queda limitado al propio servidor durante las pruebas.
+      # No cambiar a 0.0.0.0 hasta completar y auditar la autenticación.
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    networks:
+      - clipping-internal
+
+networks:
+  clipping-internal:
+
+volumes:
+  clipping_jobs:
+  caddy_data:
+  caddy_config:
