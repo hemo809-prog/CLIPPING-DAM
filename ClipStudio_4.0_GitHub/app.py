@@ -312,7 +312,8 @@ if __name__=='__main__':
     port=int(os.environ.get('CLIP_PORT','8765'));url=f'http://127.0.0.1:{port}'
     print('ClipStudio disponible en '+url,flush=True)
     if os.environ.get('CLIP_NO_BROWSER')!='1':threading.Timer(.8,lambda:webbrowser.open(url)).start()
-    server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    host=os.environ.get('CLIP_HOST','127.0.0.1')
+    server=ThreadingHTTPServer((host,port),Handler)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:
