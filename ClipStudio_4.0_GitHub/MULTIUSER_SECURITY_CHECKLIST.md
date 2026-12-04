@@ -1,21 +1,27 @@
 # Lista de comprobación de seguridad multiusuario
 
-Estado inicial: **PENDIENTE**. La aplicación actual es monousuario/local.
+Estado: **implementación inicial en la rama deploy/multiuser-foundation; no desplegar públicamente hasta completar las pruebas pendientes.**
 
-- [ ] Modelo de usuarios persistente y migraciones.
-- [ ] Alta/invitación de usuarios (evitar registro público no deseado).
-- [ ] Login/logout con hash Argon2id/bcrypt.
-- [ ] Sesiones aleatorias guardadas en servidor; cookies HttpOnly, Secure y SameSite.
-- [ ] Protección CSRF en operaciones que cambian datos.
-- [ ] Recuperación de contraseña segura.
-- [ ] Cada job incluye propietario `user_id`.
-- [ ] Todas las consultas y mutaciones verifican propietario.
-- [ ] Rutas de media y descargas verifican propietario antes de servir archivos.
-- [ ] No se exponen nombres de archivos ni rutas locales de otros usuarios.
-- [ ] Cuotas por usuario y límites de trabajos simultáneos.
-- [ ] Pruebas automatizadas de aislamiento entre dos usuarios.
-- [ ] Copias de seguridad y restauración probadas.
-- [ ] Auditoría final antes de abrir 80/443 al exterior.
+## Implementado en esta rama
+- [x] Registro individual y login/logout.
+- [x] Contraseñas derivadas con scrypt y sal aleatoria.
+- [x] Sesiones aleatorias en memoria y cookies HttpOnly, SameSite=Lax.
+- [x] Código de invitación obligatorio después de crear la primera cuenta.
+- [x] Identificador propietario `owner_id` en los proyectos nuevos.
+- [x] Comprobación de propietario en rutas de API de proyectos y rutas de medios.
+- [x] Listado de proyectos filtrado por usuario.
+- [x] Perfiles editoriales separados por usuario.
+- [x] Volúmenes persistentes separados para proyectos, cuentas y perfiles.
 
-No considerar la app multiusuario hasta que todas las casillas estén completadas
-y las pruebas de acceso cruzado fallen de forma segura.
+## Pendiente antes de producción
+- [ ] Pruebas automatizadas de registro, login, caducidad y logout.
+- [ ] Pruebas de aislamiento con dos cuentas: listar, leer, editar, borrar y descargar proyectos cruzados.
+- [ ] Rate limiting para login y registro.
+- [ ] Revisar protección CSRF, cabeceras y configuración del proxy HTTPS.
+- [ ] Añadir recuperación segura de contraseña y gestión de invitaciones.
+- [ ] Límites de cuota, tamaño y concurrencia por usuario.
+- [ ] Copias de seguridad y restauración probadas de los tres volúmenes.
+- [ ] Migración manual y segura de proyectos antiguos sin propietario (actualmente quedan ocultos).
+- [ ] Auditoría final y prueba de carga antes de abrir 80/443 al exterior.
+
+Las sesiones actuales se invalidan al reiniciar el proceso del servidor. No guardar el archivo `.env` ni el código de invitación en GitHub.
