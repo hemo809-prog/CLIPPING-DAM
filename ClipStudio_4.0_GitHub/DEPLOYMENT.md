@@ -1,16 +1,12 @@
 # Despliegue de ClipStudio 4.0 (base multiusuario)
 
-> **IMPORTANTE: esta rama todavía NO está lista para exponer públicamente.**
-> La versión actual no tiene cuentas de usuario, autorización por proyecto ni
-> separación de archivos. Los endpoints de la API permiten acceder a proyectos
-> por su identificador. No publiques el servicio ni abras los puertos 80/443
-> hasta completar la fase de seguridad descrita abajo.
+> **IMPORTANTE: la autenticación individual y el aislamiento inicial ya están implementados en esta rama, pero todavía no se ha completado una auditoría ni las pruebas automáticas de acceso cruzado.** No publiques el servicio ni abras los puertos 80/443 hasta completar todos los puntos pendientes de `MULTIUSER_SECURITY_CHECKLIST.md`.
 
 ## Cuentas individuales
 
 La pantalla de acceso permite iniciar sesión y crear cuentas. La primera cuenta registrada se crea como cuenta inicial sin código. Para las siguientes cuentas, configura `CLIP_REGISTRATION_CODE` en el archivo `.env` y comparte ese código solo con los miembros del equipo. Usa un código aleatorio largo (24 caracteres o más). Las contraseñas requieren al menos 12 caracteres y se almacenan con scrypt; las sesiones usan cookies HttpOnly y SameSite=Lax. Las sesiones se invalidan al reiniciar el servidor.
 
-Los usuarios se guardan en el volumen persistente `clipping_auth`; los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de ambos volúmenes.
+Los usuarios se guardan en el volumen persistente `clipping_auth`, los proyectos en `clipping_jobs` y las preferencias editoriales individuales en `clipping_profiles`. Los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de los tres volúmenes.
 
 ## Qué incluye esta rama
 
@@ -69,21 +65,14 @@ Quick Tunnels son temporales y no deben usarse como URL estable de producción.
 
 ## Trabajo obligatorio antes de abrir el acceso
 
-1. Crear registro y login individual con contraseñas almacenadas mediante hash
-   seguro (Argon2id o bcrypt), sesiones seguras y protección CSRF.
-2. Añadir `user_id` a cada proyecto y migrar de forma controlada los proyectos
-   existentes.
-3. Filtrar `/api/jobs`, todas las rutas `/api/jobs/<id>/...`, `/media/...`,
-   subida, borrado, reanudación, edición y descarga por propietario del proyecto.
-4. Proteger también los ficheros originales y cualquier endpoint que devuelva
-   datos o resultados.
-5. Evitar que los identificadores de proyecto sean el único control de acceso.
-6. Añadir límites de tamaño, cuota por usuario, límites de concurrencia y
-   protección contra abuso de subida y procesamiento.
-7. Revisar cookies (HttpOnly, Secure, SameSite), cabeceras, logs y recuperación
-   de contraseña. No guardar secretos en Git.
-8. Probar con dos cuentas: una no debe poder listar, leer, modificar, borrar ni
-   descargar proyectos de la otra.
+1. Añadir rate limiting al login y al registro.
+2. Completar pruebas automáticas con dos cuentas para todos los endpoints y las rutas de medios.
+3. Añadir cuotas de almacenamiento y límites de trabajos simultáneos por usuario.
+4. Probar copias de seguridad y restauración de los tres volúmenes.
+5. Definir recuperación de contraseña y gestión de invitaciones.
+6. Revisar cookies, CSRF, cabeceras y logs detrás del proxy HTTPS.
+7. Decidir cómo migrar los proyectos antiguos sin propietario; por seguridad permanecen ocultos.
+8. Hacer una auditoría final y una prueba de carga.
 
 Hasta completar y probar todos estos puntos, el proxy queda limitado a
 localhost y no debe cambiarse a una interfaz pública.
