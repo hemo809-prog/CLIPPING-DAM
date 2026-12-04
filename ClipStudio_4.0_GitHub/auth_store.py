@@ -1,4 +1,9 @@
-"""Small standard-library authentication store for ClipStudio multi-user mode."""
+"""Authentication storage for ClipStudio.
+
+When DATABASE_URL is configured, accounts are stored in PostgreSQL (Neon).
+Without it, local JSON storage remains available for development.
+Sessions intentionally remain in memory and are invalidated on restart.
+"""
 import hashlib
 import hmac
 import json
@@ -13,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 AUTH_DIR = Path(os.environ.get("CLIP_AUTH_DIR", str(ROOT / "auth_data"))).resolve()
 AUTH_DIR.mkdir(parents=True, exist_ok=True)
 USERS_FILE = AUTH_DIR / "users.json"
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 LOCK = threading.RLock()
 SESSIONS = {}
 SESSION_TTL = 60 * 60 * 24 * 14
@@ -21,6 +27,57 @@ R = 8
 P = 1
 SALT_BYTES = 16
 KEY_BYTES = 32
+_DB_READY = False
+
+
+def _connect():
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise RuntimeError("Falta psycopg. Instala las dependencias del proyecto.") from exc
+    try:
+        return psycopg.connect(DATABASE_URL, connect_timeout=10)
+    except Exception as exc:
+        raise RuntimeError("No se pudo conectar con la base de datos de cuentas.") from exc
+
+
+def _ensure_database():
+    global _DB_READY
+    if _DB_READY:
+        return
+    with LOCK:
+        if _DB_READY:
+            return
+        with _connect() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS clip_users (
+                    id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL UNIQUE,
+                    salt TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )
+            """)
+            # Import existing local accounts once, without overwriting database users.
+            try:
+                legacy = json.loads(USERS_FILE.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                legacy = {}
+            except (ValueError, OSError):
+                raise RuntimeError("No se pudo leer users.json para migrar las cuentas.")
+            if isinstance(legacy, dict):
+                for username, record in legacy.items():
+                    if not isinstance(record, dict):
+                        continue
+                    required = ("id", "salt", "password_hash", "created_at")
+                    if all(key in record for key in required):
+                        conn.execute(
+                            """INSERT INTO clip_users (id, username, salt, password_hash, created_at)
+                               VALUES (%s, %s, %s, %s, %s) ON CONFLICT (username) DO NOTHING""",
+                            (str(record["id"]), str(username), str(record["salt"]),
+                             str(record["password_hash"]), int(record["created_at"])),
+                        )
+        _DB_READY = True
 
 
 def _read_users():
@@ -56,7 +113,34 @@ def register(username, password, invite_code):
         raise ValueError("El usuario debe tener entre 3 y 32 caracteres: letras, números, punto, guion o guion bajo.")
     if len(password) < 12 or len(password) > 256:
         raise ValueError("La contraseña debe tener entre 12 y 256 caracteres.")
+
     with LOCK:
+        if DATABASE_URL:
+            _ensure_database()
+            with _connect() as conn:
+                # Serialize registrations so only the first account bypasses the invite code.
+                conn.execute("SELECT pg_advisory_xact_lock(734829104)")
+                exists = conn.execute(
+                    "SELECT 1 FROM clip_users WHERE username = %s", (username,)
+                ).fetchone()
+                if exists:
+                    raise ValueError("Ese nombre de usuario ya existe.")
+                count = conn.execute("SELECT COUNT(*) FROM clip_users").fetchone()[0]
+                if count:
+                    expected = os.environ.get("CLIP_REGISTRATION_CODE", "")
+                    if not expected:
+                        raise ValueError("El registro está cerrado. El administrador debe configurar CLIP_REGISTRATION_CODE.")
+                    if not hmac.compare_digest(str(invite_code or ""), expected):
+                        raise ValueError("Código de invitación incorrecto.")
+                salt, digest = _password_hash(password)
+                user_id = secrets.token_hex(16)
+                conn.execute(
+                    """INSERT INTO clip_users (id, username, salt, password_hash, created_at)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (user_id, username, salt, digest, int(time.time())),
+                )
+                return {"id": user_id, "username": username}
+
         users = _read_users()
         if username in users:
             raise ValueError("Ese nombre de usuario ya existe.")
@@ -77,10 +161,27 @@ def register(username, password, invite_code):
 def login(username, password):
     username = str(username or "").strip().lower()
     with LOCK:
+        if DATABASE_URL:
+            _ensure_database()
+            with _connect() as conn:
+                record = conn.execute(
+                    "SELECT id, username, salt, password_hash FROM clip_users WHERE username = %s",
+                    (username,),
+                ).fetchone()
+            if not record:
+                _password_hash(str(password or ""), b"\\0" * SALT_BYTES)
+                return None
+            try:
+                _, digest = _password_hash(str(password or ""), bytes.fromhex(record[2]))
+            except (ValueError, TypeError):
+                return None
+            if not hmac.compare_digest(digest, record[3]):
+                return None
+            return {"id": record[0], "username": record[1]}
+
         record = _read_users().get(username)
         if not record:
-            # Keep a similar cost for unknown usernames.
-            _password_hash(str(password or ""), b"\0" * SALT_BYTES)
+            _password_hash(str(password or ""), b"\\0" * SALT_BYTES)
             return None
         try:
             _, digest = _password_hash(str(password or ""), bytes.fromhex(record["salt"]))
