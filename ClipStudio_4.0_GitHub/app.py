@@ -360,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({'error':'No encontrado'},404)
         except Exception as e:return self.json({'error':str(e)},400)
 if __name__=='__main__':
-    port=int(os.environ.get('CLIP_PORT','8765'));url=f'http://127.0.0.1:{port}'
+    port=int(os.environ.get('PORT',os.environ.get('CLIP_PORT','8765')));url=f'http://127.0.0.1:{port}'
     print('ClipStudio disponible en '+url,flush=True)
     if os.environ.get('CLIP_NO_BROWSER')!='1':threading.Timer(.8,lambda:webbrowser.open(url)).start()
     host=os.environ.get('CLIP_HOST','127.0.0.1')
