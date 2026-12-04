@@ -1,5 +1,5 @@
 """Local, permission-based clipping pipeline."""
-import collections, json, math, os, re, shutil, subprocess, sys, urllib.request, textwrap
+import collections, json, math, os, re, shutil, subprocess, sys, urllib.request, textwrap, tempfile
 from pathlib import Path
 import viral
 import framing
@@ -20,7 +20,41 @@ def duration(path):
 
 def download(url, folder):
     # Downloads only completed videos that the user is authorized to process.
-    run([sys.executable,'-m','yt_dlp','--no-playlist','--no-progress','--match-filters','!is_live & !is_upcoming','-f','bv*[height<=1080]+ba/b[height<=1080]/b','--merge-output-format','mp4','-o',str(folder/'source.%(ext)s'),url])
+    # Cookies are supplied by the operator through a secret environment variable
+    # or a mounted file; never commit them to the repository or print their contents.
+    cookie_path = os.environ.get('CLIP_YOUTUBE_COOKIES_FILE', '').strip()
+    temporary_cookie = None
+    cookie_text = os.environ.get('CLIP_YOUTUBE_COOKIES', '')
+    if not cookie_path and cookie_text.strip():
+        handle = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='\\n',
+                                             prefix='clip-youtube-', suffix='.cookies',
+                                             delete=False)
+        try:
+            os.chmod(handle.name, 0o600)
+            handle.write(cookie_text)
+            handle.flush()
+            temporary_cookie = handle.name
+            cookie_path = temporary_cookie
+        finally:
+            handle.close()
+    command = [sys.executable,'-m','yt_dlp','--no-playlist','--no-progress',
+               '--match-filters','!is_live & !is_upcoming',
+               '-f','bv*[height<=1080]+ba/b[height<=1080]/b',
+               '--merge-output-format','mp4',
+               '-o',str(folder/'source.%(ext)s')]
+    if cookie_path:
+        if not Path(cookie_path).is_file():
+            raise RuntimeError('No se encuentra el archivo de cookies configurado en CLIP_YOUTUBE_COOKIES_FILE.')
+        command.extend(['--cookies', cookie_path])
+    command.append(url)
+    try:
+        run(command)
+    finally:
+        if temporary_cookie:
+            try:
+                Path(temporary_cookie).unlink(missing_ok=True)
+            except OSError:
+                pass
     matches=[p for p in folder.glob('source.*') if p.suffix.lower() in ('.mp4','.webm','.mkv','.mov','.m4v')]
     if not matches: raise RuntimeError('No se ha encontrado un vídeo descargable. Comprueba que el directo haya terminado y que tengas acceso autorizado.')
     return matches[0]
