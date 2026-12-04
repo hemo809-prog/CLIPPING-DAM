@@ -8,9 +8,9 @@ services:
     environment:
       CLIP_HOST: 0.0.0.0
       CLIP_PORT: 8765
-      CLIP_NO_BROWSER: "1"
+      CLIP_NO_BROWSER: "1"\n      CLIP_REGISTRATION_CODE: ${CLIP_REGISTRATION_CODE:-}\n      CLIP_AUTH_DIR: /app/auth_data
     volumes:
-      - clipping_jobs:/app/jobs
+      - clipping_jobs:/app/jobs\n      - clipping_auth:/app/auth_data
     expose:
       - "8765"
     networks:
