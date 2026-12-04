@@ -6,7 +6,7 @@
 > por su identificador. No publiques el servicio ni abras los puertos 80/443
 > hasta completar la fase de seguridad descrita abajo.
 
-## Qué incluye esta rama
+## Cuentas individuales\n\nLa pantalla de acceso permite iniciar sesión y crear cuentas. La primera cuenta registrada se crea como cuenta inicial sin código. Para las siguientes cuentas, configura `CLIP_REGISTRATION_CODE` en el archivo `.env` y comparte ese código solo con los miembros del equipo. Usa un código aleatorio largo (24 caracteres o más). Las contraseñas requieren al menos 12 caracteres y se almacenan con scrypt; las sesiones usan cookies HttpOnly y SameSite=Lax. Las sesiones se invalidan al reiniciar el servidor.\n\nLos usuarios se guardan en el volumen persistente `clipping_auth`; los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de ambos volúmenes.\n\n## Qué incluye esta rama
 
 - Imagen Docker basada en Python 3.11 con FFmpeg y librerías del sistema.
 - Docker Compose con almacenamiento persistente para `jobs/`.
@@ -30,7 +30,7 @@ en CPU. La compatibilidad ARM debe probarse antes de elegir una VM ARM.
 
 ## Arranque de prueba (solo en el servidor)
 
-1. Copia `.env.example` a `.env` y configura sus valores.
+1. Copia `.env.example` a `.env`, cambia `CLIP_REGISTRATION_CODE` por un secreto aleatorio y configura los demás valores.
 2. Construye la imagen:
 
    ```bash
