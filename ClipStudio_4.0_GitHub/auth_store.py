@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-USERS_FILE = ROOT / "users.json"
+AUTH_DIR = Path(os.environ.get("CLIP_AUTH_DIR", str(ROOT / "auth_data"))).resolve()\nAUTH_DIR.mkdir(parents=True, exist_ok=True)\nUSERS_FILE = AUTH_DIR / "users.json"
 LOCK = threading.RLock()
 SESSIONS = {}
 SESSION_TTL = 60 * 60 * 24 * 14
