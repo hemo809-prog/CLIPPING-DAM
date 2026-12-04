@@ -14,6 +14,7 @@ services:
     volumes:
       - clipping_jobs:/app/jobs
       - clipping_auth:/app/auth_data
+      - clipping_profiles:/app/user_profiles
     expose:
       - "8765"
     networks:
@@ -50,5 +51,6 @@ networks:
 volumes:
   clipping_jobs:
   clipping_auth:
+  clipping_profiles:
   caddy_data:
   caddy_config:
