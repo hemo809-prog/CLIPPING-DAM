@@ -8,6 +8,7 @@ import editor
 import auth_store
 ROOT=Path(__file__).resolve().parent
 DATA=ROOT/'jobs'; DATA.mkdir(exist_ok=True)
+PROFILES=ROOT/'user_profiles'; PROFILES.mkdir(exist_ok=True)
 JOBS={}; LOCK=threading.RLock(); WORK=threading.Lock(); ACTIVE={}
 PREFIX="CLIPSTUDIO_EVENT:"
 for p in DATA.glob('*/job.json'):
@@ -84,7 +85,7 @@ def launch(j,settings):
                     if ACTIVE.get(jid) is not task:return
                     if task['action']:finish_stop(j,task);return
                     options={'creationflags':subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=='nt' else {'start_new_session':True}
-                    env=dict(os.environ,PYTHONUNBUFFERED='1',PYTHONIOENCODING='utf-8')
+                    env=dict(os.environ,PYTHONUNBUFFERED='1',PYTHONIOENCODING='utf-8',CLIP_PROFILE_FILE=str(PROFILES/(str(j.get('owner_id','legacy'))+'.json')))
                     proc=subprocess.Popen([sys.executable,'-u',str(ROOT/'worker.py'),str(DATA/jid)],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env=env,**options)
                     task['proc']=proc
                 with proc.stdout as lines:
@@ -98,7 +99,7 @@ def launch(j,settings):
                             elif kind=='clip':
                                 clip=event['clip'];j['clips']=[c for c in j['clips'] if c['id']!=clip['id']]+[clip];save(j)
                                 if clip.get('manual'):
-                                    try:editor.learn(jid+':'+str(clip['id']), ' '.join(x['text'] for x in j.get('editor_request',{}).get('rows',[])),clip['duration'],1)
+                                    try:editor.learn(jid+':'+str(clip['id']), ' '.join(x['text'] for x in j.get('editor_request',{}).get('rows',[])),clip['duration'],1,PROFILES/(str(j.get('owner_id','legacy'))+'.json'))
                                     except Exception as e:print('No se pudo guardar preferencia:',e,flush=True)
                             elif kind=='done':outcome='done'
                             elif kind=='error':error=event['error']
@@ -190,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             with LOCK:return self.json(JOBS[m[1]]) if m[1] in JOBS else self.json({'error':'Proyecto no encontrado'},404)
         if path=='/api/preferences':
-            return self.json({'positive':0,'negative':0,'duration':None,'groups':[],'topics':[]})
+            return self.json(editor.summary(PROFILES/(user['id']+'.json')))
         m=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/editor',path)
         if m:
             with LOCK:
@@ -205,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
                 clip_id=parse_qs(u.query).get('clip_id',[''])[0]
                 draft=editor.read(folder/'editor_draft.json',None)
                 if clip_id.isdigit() and 1<=int(clip_id)<=99:draft=editor.read(folder/f'editor_clip_{int(clip_id):02}.json',None)
-                return self.json({'duration':info['duration'],'draft':draft,'recommendations':editor.read(folder/'editor_recommendations.json',editor.read(folder/'clip_plan.json',[])), 'preferences':editor.summary()})
+                return self.json({'duration':info['duration'],'draft':draft,'recommendations':editor.read(folder/'editor_recommendations.json',editor.read(folder/'clip_plan.json',[])), 'preferences':editor.summary(PROFILES/(self.current_user()['id']+'.json'))})
         m=re.fullmatch(r'/media/([a-f0-9]{32})/source',path)
         if m:
             with LOCK:
@@ -285,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                             elif 0<c['id']<=len(plan):text=plan[c['id']-1]['text']
                         else:
                             items=editor.read(folder/'editor_recommendations.json',editor.read(folder/'clip_plan.json',[]));c=items[int(d['index'])];a,b=c['start'],c['end'];key=f'{jid}:rec:{a:.3f}:{b:.3f}';text=c['text']
-                        editor.learn(key,text,b-a,vote);return self.json(editor.summary())
+                        editor.learn(key,text,b-a,vote,PROFILES/(self.current_user()['id']+'.json'));return self.json(editor.summary(PROFILES/(self.current_user()['id']+'.json')))
                     if jid in ACTIVE:return self.json({'error':'Cancela o termina el proceso actual antes de editar.'},409)
                     from engine import duration
                     source=editor.source_for(folder,j.get('settings',{}));total=duration(source)
