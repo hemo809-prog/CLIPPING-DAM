@@ -1,0 +1,40 @@
+# Entorno virtual de Python
+.venv/
+venv/
+
+# Caché de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Proyectos y modelos de ClipStudio
+jobs/
+models/
+editor_preferences.json
+
+# Archivos multimedia
+*.mp4
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.bin
+*.srt
+*.ass
+
+# Configuración privada
+.env
+.env.*
+cookies.txt
+
+# Archivos temporales
+*.tmp
+*.log
+
+# Configuración de editores
+.vscode/
+.idea/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
