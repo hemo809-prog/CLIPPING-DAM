@@ -220,6 +220,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.json({'error':'No encontrado'},404)
     def do_POST(self):
         u=urlparse(self.path); q={k:v[0] for k,v in parse_qs(u.query).items()}; n=int(self.headers.get('Content-Length','0'))
+        origin=self.headers.get('Origin'); host=self.headers.get('Host')
+        if origin and urlparse(origin).netloc!=host:return self.json({'error':'Origen no permitido'},403)
         if u.path in ('/api/auth/register','/api/auth/login'):
             if n>8192:return self.json({'error':'Petición demasiado grande.'},413)
             try:d=json.loads(self.rfile.read(n) or b'{}')
