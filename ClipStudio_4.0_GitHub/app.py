@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from engine import atomic_json
 import viral
 import editor
+import auth_store
 ROOT=Path(__file__).resolve().parent
 DATA=ROOT/'jobs'; DATA.mkdir(exist_ok=True)
 JOBS={}; LOCK=threading.RLock(); WORK=threading.Lock(); ACTIVE={}
@@ -128,9 +129,26 @@ def settings_from(d):
     x=bounded('webcam_x',0,0,95);y=bounded('webcam_y',0,0,95)
     extra={'webcam':cam,'webcam_size':bounded('webcam_size',30,10,65),'webcam_x':x,'webcam_y':y,'webcam_w':bounded('webcam_w',30,5,100-x),'webcam_h':bounded('webcam_h',30,5,100-y),'gameplay':'crop' if d.get('gameplay')=='crop' else 'fit','proofread':d.get('proofread','yes') not in ('no',False),'censor':d.get('censor','yes') not in ('no',False)}
     return {**extra,'editing':d.get('editing') if d.get('editing') in ('dynamic','clean','original') else 'dynamic','acceleration':'cpu' if d.get('acceleration')=='cpu' else 'auto','manual_trends':str(d.get('manual_trends',''))[:1000],'count':max(1,min(8,int(d.get('count',8)))),'maxlen':max(30,min(180,int(d.get('maxlen',180)))),'layout':d.get('layout') if d.get('layout') in ('crop','fit','split') else 'fit','quality':'1080' if d.get('quality')=='1080' else '720','style':'yellow' if d.get('style')=='yellow' else 'white','model':d.get('model') if d.get('model') in ('tiny','base','small','medium') else 'small','language':d.get('language') if d.get('language') in ('es','en','ca','auto') else 'auto'}
-def new_job(label):
-    id=uuid.uuid4().hex; (DATA/id).mkdir();return {'id':id,'name':label,'status':'running','stage':'En cola','progress':0,'clips':[],'error':None}
+def new_job(label,owner_id):
+    id=uuid.uuid4().hex; (DATA/id).mkdir();return {'id':id,'owner_id':owner_id,'name':label,'status':'running','stage':'En cola','progress':0,'clips':[],'error':None}
 class Handler(BaseHTTPRequestHandler):
+    def session_token(self):
+        for part in self.headers.get('Cookie','').split(';'):
+            key,sep,value=part.strip().partition('=')
+            if sep and key=='clip_session':return value
+        return None
+    def current_user(self):
+        return auth_store.get_session(self.session_token())
+    def owned_job(self,jid):
+        with LOCK:
+            j=JOBS.get(jid)
+            if j and self.current_user() and j.get('owner_id')==self.current_user()['id']:return j
+        return None
+    def set_session_cookie(self,token):
+        secure='; Secure' if self.headers.get('X-Forwarded-Proto','').lower()=='https' else ''
+        self.send_header('Set-Cookie',f'clip_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={auth_store.SESSION_TTL}{secure}')
+    def clear_session_cookie(self):
+        self.send_header('Set-Cookie','clip_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0')
     def json(self,obj,status=200):
         payload=json.dumps(obj,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload)
     def file(self,p,download=False):
@@ -155,15 +173,24 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
     def do_GET(self):
         u=urlparse(self.path); path=u.path
+        if path=='/api/auth/me':
+            user=self.current_user()
+            return self.json({'authenticated':bool(user),'user':user})
+        if path.startswith('/api/') or path.startswith('/media/'):
+            user=self.current_user()
+            if not user:return self.json({'error':'Inicia sesión para continuar.'},401)
+            jm=re.match(r'^/(?:api/jobs|media)/([a-f0-9]{32})(?:/|$)',path)
+            if jm and not self.owned_job(jm[1]):return self.json({'error':'Proyecto no encontrado'},404)
         if path=='/':return self.file(ROOT/'static'/'index.html')
         if path in ('/style.css','/app.js','/editor.js'):return self.file(ROOT/'static'/path[1:])
         if path=='/api/jobs':
-            with LOCK:return self.json(list(JOBS.values()))
+            user=self.current_user()
+            with LOCK:return self.json([j for j in JOBS.values() if j.get('owner_id')==user['id']])
         m=re.fullmatch(r'/api/jobs/([a-f0-9]{32})',path)
         if m:
             with LOCK:return self.json(JOBS[m[1]]) if m[1] in JOBS else self.json({'error':'Proyecto no encontrado'},404)
         if path=='/api/preferences':
-            with LOCK:return self.json(editor.summary())
+            return self.json({'positive':0,'negative':0,'duration':None,'groups':[],'topics':[]})
         m=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/editor',path)
         if m:
             with LOCK:
@@ -192,6 +219,27 @@ class Handler(BaseHTTPRequestHandler):
         return self.json({'error':'No encontrado'},404)
     def do_POST(self):
         u=urlparse(self.path); q={k:v[0] for k,v in parse_qs(u.query).items()}; n=int(self.headers.get('Content-Length','0'))
+        if u.path in ('/api/auth/register','/api/auth/login'):
+            if n>8192:return self.json({'error':'Petición demasiado grande.'},413)
+            try:d=json.loads(self.rfile.read(n) or b'{}')
+            except Exception:return self.json({'error':'Datos de acceso no válidos.'},400)
+            try:
+                user=(auth_store.register(d.get('username'),d.get('password'),d.get('invite_code'))
+                      if u.path.endswith('/register') else auth_store.login(d.get('username'),d.get('password')))
+                if not user:return self.json({'error':'Usuario o contraseña incorrectos.'},401)
+                token=auth_store.create_session(user)
+                self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8')
+                payload=json.dumps({'authenticated':True,'user':user},ensure_ascii=False).encode()
+                self.send_header('Content-Length',str(len(payload)));self.set_session_cookie(token);self.end_headers();self.wfile.write(payload);return
+            except ValueError as e:return self.json({'error':str(e)},400)
+        if u.path=='/api/auth/logout':
+            auth_store.delete_session(self.session_token())
+            payload=b'{"authenticated":false}'
+            self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(payload)));self.clear_session_cookie();self.end_headers();self.wfile.write(payload);return
+        user=self.current_user()
+        if not user:return self.json({'error':'Inicia sesión para continuar.'},401)
+        jm=re.match(r'^/(?:api/jobs|media)/([a-f0-9]{32})(?:/|$)',u.path)
+        if jm and not self.owned_job(jm[1]):return self.json({'error':'Proyecto no encontrado'},404)
         # Reject cross-site submissions; the app is intended for local use only.
         origin=self.headers.get('Origin'); host=self.headers.get('Host')
         if origin and urlparse(origin).netloc!=host:return self.json({'error':'Origen no permitido'},403)
@@ -201,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
                 d=json.loads(self.rfile.read(n)); url=d.get('url','').strip(); p=urlparse(url)
                 if p.scheme not in ('http','https') or p.hostname not in ('youtube.com','www.youtube.com','m.youtube.com','youtu.be') or p.username or p.password:return self.json({'error':'Introduce una URL válida de YouTube.'},400)
                 if not d.get('authorized'):return self.json({'error':'Confirma que tienes autorización.'},400)
-                s=settings_from(d);s['url']=url;j=new_job(url);j['settings']=s
+                s=settings_from(d);s['url']=url;j=new_job(url,user['id']);j['settings']=s
                 if d.get('workflow')=='manual':j['editor_action']='prepare'
                 with LOCK:save(j);launch(j,s)
                 return self.json(j,201)
@@ -210,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<n<=25*1024**3:return self.json({'error':'El archivo debe pesar entre 1 byte y 25 GB.'},400)
                 name=Path(q.get('filename','video.mp4')).name;ext=Path(name).suffix.lower()
                 if ext not in ('.mp4','.mov','.mkv','.webm','.m4v','.avi'):return self.json({'error':'Formato de archivo no admitido.'},400)
-                s=settings_from(q);j=new_job(name);s['source']='upload'+ext
+                s=settings_from(q);j=new_job(name,user['id']);s['source']='upload'+ext
                 with (DATA/j['id']/s['source']).open('wb') as f:
                     left=n
                     while left:
