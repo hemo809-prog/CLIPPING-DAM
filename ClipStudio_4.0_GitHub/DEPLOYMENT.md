@@ -8,6 +8,16 @@ La pantalla de acceso permite iniciar sesión y crear cuentas. La primera cuenta
 
 Cuando se configura `DATABASE_URL`, las cuentas se guardan en PostgreSQL (Neon) y sobreviven a reinicios y despliegues de Render. Sin esa variable, el desarrollo local sigue usando `auth_data/users.json`. Las sesiones permanecen en memoria y se invalidan al reiniciar el servidor. Los vídeos y trabajos temporales pueden desaparecer al reiniciar Render; descárgalos antes de que la instancia se duerma o reinicie. Las preferencias editoriales y los archivos de trabajo siguen siendo locales. Los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de los tres volúmenes.
 
+## Cookies de YouTube (opcional)
+
+Si YouTube muestra «Sign in to confirm you're not a bot», el administrador puede proporcionar una exportación de cookies de una cuenta que tenga permiso para ver el vídeo. No pegues cookies en GitHub, en el código ni en los registros: son credenciales de sesión.
+
+- Opción recomendada: configura el secreto de entorno `CLIP_YOUTUBE_COOKIES` con el contenido Netscape de un archivo de cookies exportado. La aplicación lo escribe temporalmente con permisos privados y lo elimina al terminar la descarga.
+- Alternativa: monta el archivo de cookies en el contenedor y configura `CLIP_YOUTUBE_COOKIES_FILE` con su ruta absoluta.
+- Si no se configura ninguna de las dos variables, yt-dlp funciona como antes, sin cookies.
+
+Las cookies caducan y YouTube puede seguir aplicando verificaciones o límites. Usa solo cookies de una cuenta propia o autorizada; no compartas ni reutilices la sesión de otra persona. Al cambiar o revocar la sesión, actualiza o elimina el secreto en el alojamiento.
+
 ## Qué incluye esta rama
 
 - Imagen Docker basada en Python 3.11 con FFmpeg y librerías del sistema.
