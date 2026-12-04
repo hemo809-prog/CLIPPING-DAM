@@ -12,3 +12,5 @@ editor_preferences.json
 *.log
 user_profiles
 auth_data
+auth_data/
+user_profiles/
