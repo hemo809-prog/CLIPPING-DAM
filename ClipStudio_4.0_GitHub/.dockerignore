@@ -11,3 +11,4 @@ editor_preferences.json
 .env
 *.log
 user_profiles
+auth_data
