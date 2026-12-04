@@ -6,7 +6,7 @@
 
 La pantalla de acceso permite iniciar sesión y crear cuentas. La primera cuenta registrada se crea como cuenta inicial sin código. Para las siguientes cuentas, configura `CLIP_REGISTRATION_CODE` en el archivo `.env` y comparte ese código solo con los miembros del equipo. Usa un código aleatorio largo (24 caracteres o más). Las contraseñas requieren al menos 12 caracteres y se almacenan con scrypt; las sesiones usan cookies HttpOnly y SameSite=Lax. Las sesiones se invalidan al reiniciar el servidor.
 
-Los usuarios se guardan en el volumen persistente `clipping_auth`, los proyectos en `clipping_jobs` y las preferencias editoriales individuales en `clipping_profiles`. Los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de los tres volúmenes.
+Cuando se configura `DATABASE_URL`, las cuentas se guardan en PostgreSQL (Neon) y sobreviven a reinicios y despliegues de Render. Sin esa variable, el desarrollo local sigue usando `auth_data/users.json`. Las sesiones permanecen en memoria y se invalidan al reiniciar el servidor. Los vídeos y trabajos temporales pueden desaparecer al reiniciar Render; descárgalos antes de que la instancia se duerma o reinicie. Las preferencias editoriales y los archivos de trabajo siguen siendo locales. Los proyectos nuevos incluyen el identificador de su propietario. Los proyectos anteriores sin propietario quedan ocultos y no se asignan automáticamente a ninguna cuenta. Haz una copia de seguridad de los tres volúmenes.
 
 ## Qué incluye esta rama
 
@@ -32,7 +32,7 @@ en CPU. La compatibilidad ARM debe probarse antes de elegir una VM ARM.
 
 ## Arranque de prueba (solo en el servidor)
 
-1. Copia `.env.example` a `.env`, cambia `CLIP_REGISTRATION_CODE` por un secreto aleatorio y configura los demás valores.
+1. Crea una base de datos PostgreSQL gratuita en Neon y copia su cadena de conexión. En Render, añade `DATABASE_URL` con esa cadena (incluye SSL, usando `sslmode=require` si Neon lo indica) y `CLIP_REGISTRATION_CODE` con un secreto aleatorio largo. No guardes la cadena de conexión en GitHub ni en el repositorio.
 2. Construye la imagen:
 
    ```bash
