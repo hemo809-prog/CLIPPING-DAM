@@ -7,9 +7,12 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Proyectos y modelos de ClipStudio
+# Proyectos, modelos y datos privados de ClipStudio
 jobs/
 models/
+ClipStudio_4.0_GitHub/jobs/
+ClipStudio_4.0_GitHub/auth_data/
+ClipStudio_4.0_GitHub/user_profiles/
 editor_preferences.json
 
 # Archivos multimedia
