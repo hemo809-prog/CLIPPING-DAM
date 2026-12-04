@@ -1,0 +1,6 @@
+# Configuración preparada para cuando exista un hostname DNS.
+# El proxy se mantiene local (127.0.0.1) hasta implementar auth multiusuario.
+{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy app:8765
+}
